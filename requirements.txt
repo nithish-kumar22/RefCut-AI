@@ -1,0 +1,14 @@
+anthropic>=0.40.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+opencv-python>=4.9.0
+scenedetect[opencv]>=0.6.3
+numpy>=1.26.0
+ffmpeg-python>=0.2.0
+pydantic>=2.6.0
+click>=8.1.7
+python-dotenv>=1.0.0
+rich>=13.7.0
+tqdm>=4.66.0
+pillow>=10.3.0

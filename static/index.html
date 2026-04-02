@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RefCut AI</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0f;
+      --surface: #16161a;
+      --surface2: #1e1e24;
+      --border: #2a2a35;
+      --accent: #7c6af7;
+      --accent2: #a78bfa;
+      --green: #34d399;
+      --red: #f87171;
+      --yellow: #fbbf24;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --radius: 12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    header {
+      width: 100%;
+      padding: 20px 40px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), #c084fc);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    header span { font-size: 13px; color: var(--muted); margin-left: 4px; }
+
+    /* ── Main layout ─────────────────────────────────────────── */
+    main {
+      width: 100%;
+      max-width: 760px;
+      padding: 48px 24px 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    .hero {
+      text-align: center;
+    }
+
+    .hero h2 {
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #fff 30%, var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 10px;
+    }
+
+    .hero p {
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    /* ── Card ────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+
+    /* ── Drop zones ──────────────────────────────────────────── */
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 36px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+
+    .dropzone:hover, .dropzone.over {
+      border-color: var(--accent);
+      background: rgba(124, 106, 247, 0.06);
+    }
+
+    .dropzone input[type="file"] {
+      position: absolute; inset: 0;
+      opacity: 0; cursor: pointer;
+      width: 100%; height: 100%;
+    }
+
+    .dropzone-icon { font-size: 32px; margin-bottom: 10px; }
+    .dropzone-label { font-size: 14px; color: var(--text); font-weight: 500; }
+    .dropzone-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .file-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-size: 12px;
+      margin: 6px 4px 0;
+    }
+
+    .file-pill .remove {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .file-pill .remove:hover { color: var(--red); }
+
+    #clip-list { margin-top: 10px; }
+
+    /* ── Button ──────────────────────────────────────────────── */
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #9b7ff8);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+
+    /* ── Status panel ────────────────────────────────────────── */
+    #status-panel { display: none; }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .badge {
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .badge-pending  { background: rgba(251,191,36,.15); color: var(--yellow); }
+    .badge-running  { background: rgba(124,106,247,.18); color: var(--accent2); }
+    .badge-done     { background: rgba(52,211,153,.15); color: var(--green); }
+    .badge-error    { background: rgba(248,113,113,.15); color: var(--red); }
+
+    .job-id { font-size: 12px; color: var(--muted); font-family: monospace; }
+
+    /* ── Progress bar ────────────────────────────────────────── */
+    .progress-track {
+      height: 4px;
+      background: var(--surface2);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 4px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      transition: width 0.4s ease;
+    }
+
+    /* ── Stage log ───────────────────────────────────────────── */
+    .stage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stage-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .stage-item.active { color: var(--text); }
+    .stage-item.done   { color: var(--green); }
+
+    .stage-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+
+    .stage-item.active .stage-dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(124,106,247,.25); }
+    .stage-item.done   .stage-dot { background: var(--green); }
+
+    /* ── Download ────────────────────────────────────────────── */
+    #download-section { display: none; margin-top: 20px; }
+
+    .btn-download {
+      background: linear-gradient(135deg, var(--green), #059669);
+      color: #fff;
+    }
+
+    .btn-download:hover { opacity: 0.9; }
+
+    /* ── Error message ───────────────────────────────────────── */
+    .error-box {
+      background: rgba(248,113,113,.08);
+      border: 1px solid rgba(248,113,113,.3);
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-size: 13px;
+      color: var(--red);
+      margin-top: 12px;
+      display: none;
+    }
+
+    /* ── Spinner ─────────────────────────────────────────────── */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    /* ── Footer ──────────────────────────────────────────────── */
+    footer {
+      margin-top: auto;
+      padding: 24px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">✂</div>
+  <h1>RefCut AI</h1>
+  <span>Intelligent Video Editor</span>
+</header>
+
+<main>
+  <div class="hero">
+    <h2>Style transfer for video</h2>
+    <p>Upload a reference video and your raw clips.<br>
+       Claude extracts the editing style and applies it automatically.</p>
+  </div>
+
+  <!-- Upload form -->
+  <div id="upload-section">
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-title">1 · Reference Video</div>
+      <div class="dropzone" id="ref-zone">
+        <input type="file" id="ref-input" accept="video/*" />
+        <div class="dropzone-icon">🎬</div>
+        <div class="dropzone-label">Drop your reference video here</div>
+        <div class="dropzone-sub">The style of this video will be learned</div>
+      </div>
+      <div id="ref-name"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px">
+      <div class="card-title">2 · Raw Clips</div>
+      <div class="dropzone" id="clips-zone">
+        <input type="file" id="clips-input" accept="video/*" multiple />
+        <div class="dropzone-icon">📹</div>
+        <div class="dropzone-label">Drop your raw clips here</div>
+        <div class="dropzone-sub">Multiple files supported</div>
+      </div>
+      <div id="clip-list"></div>
+    </div>
+
+    <button class="btn btn-primary" id="submit-btn" disabled>
+      <span>Generate Edit</span>
+    </button>
+  </div>
+
+  <!-- Status panel -->
+  <div class="card" id="status-panel">
+    <div class="status-row">
+      <div class="badge" id="status-badge">pending</div>
+      <div class="job-id" id="job-id-label"></div>
+    </div>
+
+    <div class="progress-track">
+      <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+    </div>
+
+    <div class="stage-list" id="stage-list">
+      <div class="stage-item" id="stage-0"><div class="stage-dot"></div> Analyzing reference video</div>
+      <div class="stage-item" id="stage-1"><div class="stage-dot"></div> Extracting style with Claude</div>
+      <div class="stage-item" id="stage-2"><div class="stage-dot"></div> Scoring raw clips</div>
+      <div class="stage-item" id="stage-3"><div class="stage-dot"></div> Planning edit with Claude</div>
+      <div class="stage-item" id="stage-4"><div class="stage-dot"></div> Rendering with FFmpeg</div>
+    </div>
+
+    <div class="error-box" id="error-box"></div>
+
+    <div id="download-section">
+      <a id="download-link" href="#" style="text-decoration:none">
+        <button class="btn btn-download">
+          ⬇ Download Output Video
+        </button>
+      </a>
+      <button class="btn btn-primary" id="new-job-btn" style="margin-top:10px; background: var(--surface2); border:1px solid var(--border)">
+        Start New Edit
+      </button>
+    </div>
+  </div>
+</main>
+
+<footer>RefCut AI v0.1.0 — Powered by Claude &amp; FFmpeg</footer>
+
+<script>
+  // ── File state ──────────────────────────────────────────────
+  let refFile = null;
+  let clipFiles = [];
+  let pollTimer = null;
+  let currentJobId = null;
+
+  // Simulated stage timing (real job has no stage events, so we animate based on elapsed time)
+  const STAGE_DURATIONS = [8, 15, 10, 20, 30]; // rough seconds per stage
+  let stageStart = null;
+
+  // ── DOM refs ────────────────────────────────────────────────
+  const refInput    = document.getElementById('ref-input');
+  const clipsInput  = document.getElementById('clips-input');
+  const refZone     = document.getElementById('ref-zone');
+  const clipsZone   = document.getElementById('clips-zone');
+  const refName     = document.getElementById('ref-name');
+  const clipList    = document.getElementById('clip-list');
+  const submitBtn   = document.getElementById('submit-btn');
+  const uploadSec   = document.getElementById('upload-section');
+  const statusPanel = document.getElementById('status-panel');
+  const statusBadge = document.getElementById('status-badge');
+  const jobIdLabel  = document.getElementById('job-id-label');
+  const progressFill = document.getElementById('progress-fill');
+  const errorBox    = document.getElementById('error-box');
+  const downloadSec = document.getElementById('download-section');
+  const downloadLink = document.getElementById('download-link');
+  const newJobBtn   = document.getElementById('new-job-btn');
+
+  // ── Drag-and-drop helpers ───────────────────────────────────
+  function addDrop(zone, onFiles) {
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('over');
+      onFiles([...e.dataTransfer.files]);
+    });
+  }
+
+  addDrop(refZone, files => { if (files[0]) setRef(files[0]); });
+  addDrop(clipsZone, files => addClips(files));
+
+  refInput.addEventListener('change', () => { if (refInput.files[0]) setRef(refInput.files[0]); });
+  clipsInput.addEventListener('change', () => addClips([...clipsInput.files]));
+
+  function setRef(file) {
+    refFile = file;
+    refName.innerHTML = `<div class="file-pill">🎬 ${file.name} <span class="remove" onclick="clearRef()">✕</span></div>`;
+    updateSubmit();
+  }
+
+  function clearRef() {
+    refFile = null;
+    refName.innerHTML = '';
+    refInput.value = '';
+    updateSubmit();
+  }
+
+  function addClips(files) {
+    const videoFiles = files.filter(f => f.type.startsWith('video/') || f.name.match(/\.(mp4|mov|avi|mkv|webm)$/i));
+    clipFiles = [...clipFiles, ...videoFiles];
+    renderClipList();
+    updateSubmit();
+  }
+
+  function removeClip(i) {
+    clipFiles.splice(i, 1);
+    renderClipList();
+    updateSubmit();
+  }
+
+  function renderClipList() {
+    clipList.innerHTML = clipFiles.map((f, i) =>
+      `<div class="file-pill">📹 ${f.name} <span class="remove" onclick="removeClip(${i})">✕</span></div>`
+    ).join('');
+  }
+
+  function updateSubmit() {
+    submitBtn.disabled = !(refFile && clipFiles.length > 0);
+  }
+
+  // ── Submit ──────────────────────────────────────────────────
+  submitBtn.addEventListener('click', async () => {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<div class="spinner"></div> Uploading…';
+
+    const form = new FormData();
+    form.append('reference_video', refFile);
+    clipFiles.forEach(f => form.append('raw_clips', f));
+
+    try {
+      const res = await fetch('/edit', { method: 'POST', body: form });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || 'Upload failed');
+      }
+      const data = await res.json();
+      startPolling(data.job_id);
+    } catch (e) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<span>Generate Edit</span>';
+      alert('Error: ' + e.message);
+    }
+  });
+
+  // ── Polling ─────────────────────────────────────────────────
+  function startPolling(jobId) {
+    currentJobId = jobId;
+    stageStart = Date.now();
+    uploadSec.style.display = 'none';
+    statusPanel.style.display = 'block';
+    jobIdLabel.textContent = 'job: ' + jobId.slice(0, 8) + '…';
+    setStage(-1);
+    pollTimer = setInterval(() => pollJob(jobId), 2500);
+    pollJob(jobId);
+  }
+
+  async function pollJob(jobId) {
+    try {
+      const res = await fetch(`/jobs/${jobId}`);
+      const data = await res.json();
+      updateStatus(data);
+    } catch (e) {
+      console.warn('Poll error:', e);
+    }
+  }
+
+  function updateStatus(data) {
+    const status = data.status;
+
+    // Badge
+    statusBadge.className = `badge badge-${status}`;
+    statusBadge.textContent = status;
+
+    // Animate stages based on elapsed time and status
+    const elapsed = (Date.now() - stageStart) / 1000;
+    let stageProgress = 0;
+    let cum = 0;
+    for (let i = 0; i < STAGE_DURATIONS.length; i++) {
+      cum += STAGE_DURATIONS[i];
+      if (elapsed < cum) { stageProgress = i; break; }
+      stageProgress = i + 1;
+    }
+
+    if (status === 'running') {
+      setStage(Math.min(stageProgress, 4));
+      const pct = Math.min(95, (elapsed / STAGE_DURATIONS.reduce((a,b)=>a+b,0)) * 100);
+      progressFill.style.width = pct + '%';
+    }
+
+    if (status === 'done') {
+      clearInterval(pollTimer);
+      setStage(5); // all done
+      progressFill.style.width = '100%';
+      downloadLink.href = data.output_url;
+      downloadSec.style.display = 'block';
+    }
+
+    if (status === 'error') {
+      clearInterval(pollTimer);
+      progressFill.style.background = 'var(--red)';
+      progressFill.style.width = '100%';
+      errorBox.style.display = 'block';
+      errorBox.textContent = data.message || 'An error occurred.';
+    }
+  }
+
+  function setStage(active) {
+    const items = document.querySelectorAll('.stage-item');
+    items.forEach((el, i) => {
+      el.className = 'stage-item';
+      if (i < active)  el.classList.add('done');
+      if (i === active) el.classList.add('active');
+    });
+  }
+
+  // ── New job ──────────────────────────────────────────────────
+  newJobBtn.addEventListener('click', () => {
+    clearInterval(pollTimer);
+    refFile = null; clipFiles = [];
+    refName.innerHTML = ''; clipList.innerHTML = '';
+    refInput.value = ''; clipsInput.value = '';
+    submitBtn.innerHTML = '<span>Generate Edit</span>';
+    updateSubmit();
+    errorBox.style.display = 'none';
+    downloadSec.style.display = 'none';
+    progressFill.style.width = '0%';
+    progressFill.style.background = '';
+    statusPanel.style.display = 'none';
+    uploadSec.style.display = 'block';
+  });
+</script>
+</body>
+</html>

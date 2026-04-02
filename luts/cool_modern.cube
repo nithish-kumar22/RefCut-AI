@@ -1,0 +1,12 @@
+# Cool Modern LUT — placeholder
+# Replace with a real .cube LUT file for cool modern color grading
+TITLE "Cool Modern"
+LUT_3D_SIZE 2
+0.0 0.0 0.05
+0.9 0.0 0.05
+0.0 0.85 0.05
+0.9 0.85 0.05
+0.0 0.0 1.0
+0.9 0.0 1.0
+0.0 0.85 1.0
+1.0 1.0 1.0
