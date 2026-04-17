@@ -37,4 +37,14 @@ def build_color_filter(grade: ColorGrade, luts_dir: str = "luts") -> str:
         hue = grade.hue_shift % 360.0
         filters.append(f"hue=h={hue:.1f}")
 
+    # Per-channel gain via colorchannelmixer (applied last so it compounds
+    # with any LUT/eq already in the chain)
+    r = max(0.0, min(4.0, grade.r_gain))
+    g = max(0.0, min(4.0, grade.g_gain))
+    b = max(0.0, min(4.0, grade.b_gain))
+    if abs(r - 1.0) > 0.01 or abs(g - 1.0) > 0.01 or abs(b - 1.0) > 0.01:
+        filters.append(
+            f"colorchannelmixer=rr={r:.4f}:gg={g:.4f}:bb={b:.4f}"
+        )
+
     return ",".join(filters)

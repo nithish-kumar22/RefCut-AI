@@ -59,8 +59,8 @@ class RefCutPipeline:
                 f"CPM: {r.get('bpm_equivalent', 0):.1f}"
             )
 
-        # Stage 2: Extract style with Claude
-        console.rule("[bold]Stage 2: Style Extraction (Claude)[/bold]")
+        # Stage 2: Extract style with GPT-4o mini
+        console.rule("[bold]Stage 2: Style Extraction (GPT-4o mini)[/bold]")
         style_profile = extract_style(raw_analysis)
 
         # Stage 3: Score raw clips
@@ -68,9 +68,26 @@ class RefCutPipeline:
         matcher = ClipMatcher(style_profile)
         clip_inventory = matcher.score_clips(raw_clips)
 
-        # Stage 4: Plan edit with Claude
-        console.rule("[bold]Stage 4: Edit Planning (Claude)[/bold]")
+        # Stage 4: Plan edit with GPT-4o mini
+        console.rule("[bold]Stage 4: Edit Planning (GPT-4o mini)[/bold]")
         edit_plan = plan_edit(style_profile, clip_inventory)
+
+        # Inject per-channel color correction gains computed from reference vs
+        # clip channel averages. This is done mathematically here rather than
+        # relying on the AI, because the AI cannot compute exact pixel ratios.
+        ref_color = raw_analysis.get("color", {})
+        ref_r = max(ref_color.get("avg_r", 0.5), 0.01)
+        ref_g = max(ref_color.get("avg_g", 0.5), 0.01)
+        ref_b = max(ref_color.get("avg_b", 0.5), 0.01)
+        clip_color_map = {c["path"]: c.get("color", {}) for c in clip_inventory}
+        for seg in edit_plan.segments:
+            cc = clip_color_map.get(seg.clip_path, {})
+            clip_r = max(cc.get("avg_r", ref_r), 0.01)
+            clip_g = max(cc.get("avg_g", ref_g), 0.01)
+            clip_b = max(cc.get("avg_b", ref_b), 0.01)
+            seg.color_grade.r_gain = ref_r / clip_r
+            seg.color_grade.g_gain = ref_g / clip_g
+            seg.color_grade.b_gain = ref_b / clip_b
 
         if verbose:
             console.print(f"  Segments: {len(edit_plan.segments)}")

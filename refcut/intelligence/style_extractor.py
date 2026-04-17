@@ -1,11 +1,10 @@
-"""Stage 2: Use Claude to interpret raw analysis into a StyleProfile."""
+"""Stage 2: Use GPT-4o mini via OpenRouter to interpret raw analysis into a StyleProfile."""
 import json
 from rich.console import Console
-
-import anthropic
+from openai import OpenAI
 
 from refcut.models.style_profile import StyleProfile
-from refcut.config import MODEL
+from refcut.config import MODEL, OPENROUTER_API_KEY, OPENROUTER_BASE_URL
 
 console = Console()
 
@@ -16,29 +15,55 @@ Given raw analysis data from a reference video, you extract the editing style in
 - Color: overall tone, grading intensity, dominant hues
 - Motion: zoom/pan characteristics, motion speed, camera style
 
-Be precise. Use only the allowed enum values. Your analysis directly drives an automated editing pipeline, so accuracy matters."""
+Be precise. Use only the allowed enum values. Your analysis directly drives an automated editing pipeline, so accuracy matters.
+
+You MUST respond with a single valid JSON object that exactly matches this schema (no markdown, no explanation):
+{
+  "rhythm": {
+    "avg_cut_duration_seconds": <float>,
+    "min_cut_duration_seconds": <float>,
+    "max_cut_duration_seconds": <float>,
+    "bpm_equivalent": <float>,
+    "rhythm_style": <"fast_paced"|"medium"|"slow_cinematic">,
+    "has_beat_synced_cuts": <bool>,
+    "cut_pattern": <"uniform"|"variable"|"building"|"decreasing">
+  },
+  "color": {
+    "overall_tone": <"warm"|"cool"|"neutral"|"high_contrast"|"muted">,
+    "saturation_level": <"desaturated"|"natural"|"vibrant">,
+    "brightness": <"dark"|"normal"|"bright"|"overexposed">,
+    "has_color_grade": <bool>,
+    "dominant_hue": <string>,
+    "lut_suggestion": <"cinematic"|"warm_vintage"|"cool_modern"|"none">
+  },
+  "motion": {
+    "has_zoom_in": <bool>,
+    "has_zoom_out": <bool>,
+    "has_pan": <bool>,
+    "motion_speed": <"subtle"|"moderate"|"aggressive">,
+    "zoom_amount_percent": <float>,
+    "motion_style": <"kinetic"|"smooth_cinematic"|"static"|"handheld">
+  },
+  "overall_style_description": <string>,
+  "confidence_score": <float between 0.0 and 1.0>
+}"""
 
 
 def extract_style(raw_analysis: dict) -> StyleProfile:
-    """Call Claude to interpret raw video metrics into a StyleProfile."""
-    client = anthropic.Anthropic()
+    """Call GPT-4o mini via OpenRouter to interpret raw video metrics into a StyleProfile."""
+    client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=OPENROUTER_API_KEY)
 
     summary = _build_summary(raw_analysis)
 
-    console.print("[cyan]Extracting style profile with Claude...[/cyan]")
+    console.print("[cyan]Extracting style profile with GPT-4o mini...[/cyan]")
 
-    response = client.messages.parse(
+    response = client.chat.completions.create(
         model=MODEL,
         max_tokens=4000,
-        thinking={"type": "adaptive"},
-        system=[{
-            "type": "text",
-            "text": SYSTEM_PROMPT,
-            "cache_control": {"type": "ephemeral"},
-        }],
-        messages=[{
-            "role": "user",
-            "content": f"""Analyze this video editing data and extract the complete style profile.
+        response_format={"type": "json_object"},
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": f"""Analyze this video editing data and extract the complete style profile.
 
 ## Raw Analysis Data
 
@@ -52,12 +77,12 @@ Extract:
 3. **Motion** — zoom/pan presence, motion speed, overall style
 4. **Style description** — one paragraph summary for a human editor
 
-Return the structured StyleProfile."""
-        }],
-        output_format=StyleProfile,
+Return the structured StyleProfile as a JSON object."""},
+        ],
     )
 
-    profile = response.parsed_output
+    raw_json = response.choices[0].message.content
+    profile = StyleProfile.model_validate(json.loads(raw_json))
     console.print(f"[green]✓ Style extracted:[/green] {profile.rhythm.rhythm_style} | "
                   f"{profile.color.overall_tone} | {profile.motion.motion_style} "
                   f"(confidence: {profile.confidence_score:.2f})")
@@ -65,7 +90,7 @@ Return the structured StyleProfile."""
 
 
 def _build_summary(raw: dict) -> dict:
-    """Convert raw analysis into a JSON-safe summary for Claude."""
+    """Convert raw analysis into a JSON-safe summary for the model."""
     rhythm = raw.get("rhythm", {})
     color = raw.get("color", {})
     motion = raw.get("motion", {})

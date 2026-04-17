@@ -10,6 +10,10 @@ class ColorGrade(BaseModel):
     contrast: float = 1.0
     saturation: float = 1.0
     hue_shift: float = 0.0
+    # Per-channel gains for color cast transfer (1.0 = no change)
+    r_gain: float = 1.0
+    g_gain: float = 1.0
+    b_gain: float = 1.0
 
 
 class MotionInstruction(BaseModel):

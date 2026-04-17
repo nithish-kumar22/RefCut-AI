@@ -1,50 +1,55 @@
-"""Stage 4: Use Claude with tools to plan the edit sequence."""
+"""Stage 4: Use GPT-4o mini via OpenRouter with tools to plan the edit sequence."""
 import json
 from rich.console import Console
-
-import anthropic
+from openai import OpenAI
 
 from refcut.models.style_profile import StyleProfile
 from refcut.models.edit_plan import EditPlan
-from refcut.config import MODEL
+from refcut.config import MODEL, OPENROUTER_API_KEY, OPENROUTER_BASE_URL
 
 console = Console()
 
-# ── Tool schemas (plain dicts — fully JSON-serializable) ──────────────────
+# ── Tool schemas (OpenAI function-calling format) ─────────────────────────
 
 TOOLS = [
     {
-        "name": "get_clip_details",
-        "description": (
-            "Get detailed analysis for a specific clip to evaluate for inclusion "
-            "in the edit. Returns duration, color, motion, and scene metrics."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "clip_path": {
-                    "type": "string",
-                    "description": "Path to the clip file to inspect.",
-                }
+        "type": "function",
+        "function": {
+            "name": "get_clip_details",
+            "description": (
+                "Get detailed analysis for a specific clip to evaluate for inclusion "
+                "in the edit. Returns duration, color, motion, and scene metrics."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "clip_path": {
+                        "type": "string",
+                        "description": "Path to the clip file to inspect.",
+                    }
+                },
+                "required": ["clip_path"],
             },
-            "required": ["clip_path"],
         },
     },
     {
-        "name": "finalize_edit_plan",
-        "description": (
-            "Submit the final edit plan when all segments have been decided. "
-            "The plan_json must conform to the EditPlan schema."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "plan_json": {
-                    "type": "string",
-                    "description": "JSON string conforming to the EditPlan schema.",
-                }
+        "type": "function",
+        "function": {
+            "name": "finalize_edit_plan",
+            "description": (
+                "Submit the final edit plan when all segments have been decided. "
+                "The plan_json must conform to the EditPlan schema."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "plan_json": {
+                        "type": "string",
+                        "description": "JSON string conforming to the EditPlan schema.",
+                    }
+                },
+                "required": ["plan_json"],
             },
-            "required": ["plan_json"],
         },
     },
 ]
@@ -57,7 +62,6 @@ def _execute_tool(name: str, input_data: dict, clip_inventory: list[dict]) -> st
         clip_path = input_data.get("clip_path", "")
         for clip in clip_inventory:
             if clip["path"] == clip_path:
-                # Return JSON-safe subset
                 safe = {k: v for k, v in clip.items() if k not in ("color", "motion", "rhythm")}
                 safe["color"]  = {k: v for k, v in clip.get("color", {}).items()
                                   if not isinstance(v, list)}
@@ -78,88 +82,75 @@ def _execute_tool(name: str, input_data: dict, clip_inventory: list[dict]) -> st
     return json.dumps({"error": f"Unknown tool: {name}"})
 
 
-# ── Content serialization ─────────────────────────────────────────────────
-
-def _content_to_messages(content) -> list[dict]:
-    """Convert a list of SDK content blocks to plain JSON-serializable dicts."""
-    result = []
-    for block in content:
-        if hasattr(block, "type"):
-            if block.type == "text":
-                result.append({"type": "text", "text": block.text})
-            elif block.type == "tool_use":
-                result.append({
-                    "type": "tool_use",
-                    "id": block.id,
-                    "name": block.name,
-                    "input": block.input,
-                })
-            elif block.type == "thinking":
-                result.append({"type": "thinking", "thinking": block.thinking,
-                               "signature": getattr(block, "signature", "")})
-        else:
-            # already a dict
-            result.append(block)
-    return result
-
-
 # ── Main planner ──────────────────────────────────────────────────────────
 
 def plan_edit(style_profile: StyleProfile, clip_inventory: list[dict]) -> EditPlan:
-    """Use Claude with tools to plan how to cut and arrange clips."""
-    client = anthropic.Anthropic()
-    console.print("[cyan]Planning edit with Claude...[/cyan]")
+    """Use GPT-4o mini via OpenRouter with tools to plan how to cut and arrange clips."""
+    client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=OPENROUTER_API_KEY)
+    console.print("[cyan]Planning edit with GPT-4o mini...[/cyan]")
 
-    messages = [{"role": "user", "content": _build_planning_prompt(style_profile, clip_inventory)}]
+    messages = [
+        {"role": "system", "content": _build_system_prompt(style_profile)},
+        {"role": "user", "content": _build_planning_prompt(style_profile, clip_inventory)},
+    ]
     finalized_plan: dict | None = None
 
     for iteration in range(12):
-        response = client.messages.create(
+        response = client.chat.completions.create(
             model=MODEL,
             max_tokens=8000,
-            thinking={"type": "adaptive"},
-            system=_build_system_prompt(style_profile),
             tools=TOOLS,
+            tool_choice="auto",
             messages=messages,
         )
 
-        # Serialize response content to plain dicts before storing
-        assistant_content = _content_to_messages(response.content)
-        messages.append({"role": "assistant", "content": assistant_content})
+        choice = response.choices[0]
+        message = choice.message
 
-        if response.stop_reason == "end_turn":
+        # Append assistant message as a plain dict
+        assistant_msg: dict = {"role": "assistant", "content": message.content or ""}
+        if message.tool_calls:
+            assistant_msg["tool_calls"] = [
+                {
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {
+                        "name": tc.function.name,
+                        "arguments": tc.function.arguments,
+                    },
+                }
+                for tc in message.tool_calls
+            ]
+        messages.append(assistant_msg)
+
+        if choice.finish_reason == "stop" or not message.tool_calls:
             break
 
-        # Process tool calls
-        tool_results = []
-        for block in assistant_content:
-            if block.get("type") == "tool_use":
-                result = _execute_tool(block["name"], block["input"], clip_inventory)
+        # Process tool calls and collect results
+        for tc in message.tool_calls:
+            name = tc.function.name
+            input_data = json.loads(tc.function.arguments)
+            result = _execute_tool(name, input_data, clip_inventory)
 
-                # Capture finalized plan
-                if block["name"] == "finalize_edit_plan":
-                    try:
-                        r = json.loads(result)
-                        if r.get("status") == "accepted":
-                            raw = json.loads(block["input"]["plan_json"])
-                            finalized_plan = raw
-                    except Exception:
-                        pass
+            if name == "finalize_edit_plan":
+                try:
+                    r = json.loads(result)
+                    if r.get("status") == "accepted":
+                        finalized_plan = json.loads(input_data["plan_json"])
+                except Exception:
+                    pass
 
-                tool_results.append({
-                    "type": "tool_result",
-                    "tool_use_id": block["id"],
-                    "content": result,
-                })
-
-        if tool_results:
-            messages.append({"role": "user", "content": tool_results})
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc.id,
+                "content": result,
+            })
 
         if finalized_plan is not None:
             break
 
     if finalized_plan is None:
-        raise RuntimeError("Claude did not finalize an edit plan")
+        raise RuntimeError("GPT-4o mini did not finalize an edit plan")
 
     plan = EditPlan.model_validate(finalized_plan)
     console.print(f"[green]✓ Edit plan created:[/green] {len(plan.segments)} segments, "
