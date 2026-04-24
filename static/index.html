@@ -1,3 +1,25 @@
+<!-- HOW TO RUN THE UI
+     ==================
+     1. Install deps (first time only):
+          pip install -r requirements.txt
+
+     2. Add your API key to .env:
+          echo "OPENROUTER_API_KEY=sk-..." > .env
+
+     3. Start the server (from the project root):
+          python main.py
+        OR with auto-reload during development:
+          uvicorn main:app --reload --port 8000
+
+     4. Open in browser:
+          http://localhost:8000
+
+     The UI will:
+       • Accept a reference video + raw clips via drag-and-drop
+       • POST to /edit  → returns a job_id
+       • Poll /jobs/{job_id} every 2.5 s until status = "done"
+       • Serve the rendered output at /jobs/{job_id}/download
+-->
 <!DOCTYPE html>
 <html lang="en">
 <head>

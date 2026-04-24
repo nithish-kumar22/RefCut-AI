@@ -1,4 +1,7 @@
-"""Detect scene cuts in a video file."""
+"""Detect scene cuts and extract audio beat markers from a video file."""
+import subprocess
+import tempfile
+import struct
 import cv2
 import numpy as np
 from pathlib import Path
@@ -112,3 +115,88 @@ def compute_rhythm_metrics(scenes: list[dict]) -> dict:
         "cut_intervals": durations,
         "scene_count": len(scenes),
     }
+
+
+def extract_beat_map(video_path: str, max_beats: int = 200) -> list[float]:
+    """
+    Extract audio onset (beat) timestamps from a video file.
+
+    Uses ffmpeg to decode audio to raw mono PCM, then finds energy
+    onset peaks. Falls back to an empty list if the video has no
+    audio track or ffmpeg is not available.
+
+    Returns a sorted list of timestamps in seconds.
+    """
+    try:
+        return _audio_onset_beats(video_path, max_beats)
+    except Exception:
+        return []
+
+
+def _audio_onset_beats(video_path: str, max_beats: int) -> list[float]:
+    """Decode audio to raw PCM and detect energy onsets."""
+    sample_rate = 22050
+    hop_ms = 50          # RMS window size in milliseconds
+    hop_samples = int(sample_rate * hop_ms / 1000)
+
+    with tempfile.NamedTemporaryFile(suffix=".pcm", delete=False) as tmp:
+        tmp_path = tmp.name
+
+    try:
+        # Extract mono audio as raw 16-bit signed little-endian PCM
+        result = subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", video_path,
+                "-vn", "-ac", "1", "-ar", str(sample_rate),
+                "-f", "s16le", tmp_path,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if result.returncode != 0:
+            return []
+
+        raw = Path(tmp_path).read_bytes()
+        if len(raw) < 2:
+            return []
+
+        n_samples = len(raw) // 2
+        samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+
+        # Compute RMS energy per hop window
+        n_hops = n_samples // hop_samples
+        if n_hops < 2:
+            return []
+
+        rms = np.array([
+            float(np.sqrt(np.mean(samples[i * hop_samples:(i + 1) * hop_samples] ** 2)))
+            for i in range(n_hops)
+        ])
+
+        # Onset strength: forward difference of smoothed RMS (keep positive)
+        smoothed = np.convolve(rms, np.ones(3) / 3, mode="same")
+        onset = np.maximum(0, np.diff(smoothed))
+
+        # Pick local maxima above 1.5× local median
+        beats: list[float] = []
+        window = max(1, int(200 / hop_ms))  # 200ms local window
+        for i in range(1, len(onset) - 1):
+            lo = max(0, i - window)
+            hi = min(len(onset), i + window + 1)
+            local_med = float(np.median(onset[lo:hi]))
+            if onset[i] > onset[i - 1] and onset[i] >= onset[i + 1]:
+                if onset[i] > max(1.5 * local_med, 0.005):
+                    t = (i + 1) * hop_ms / 1000.0  # +1 because onset = diff
+                    beats.append(round(t, 3))
+
+        # Thin to max_beats by keeping highest-strength onsets
+        if len(beats) > max_beats:
+            strengths = [(onset[int(b * 1000 / hop_ms) - 1], b) for b in beats
+                         if int(b * 1000 / hop_ms) - 1 < len(onset)]
+            strengths.sort(reverse=True)
+            beats = sorted(b for _, b in strengths[:max_beats])
+
+        return beats
+
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)

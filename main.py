@@ -1,3 +1,11 @@
+# HOW TO RUN
+# ----------
+#   python main.py                          # default: http://localhost:8000
+#   uvicorn main:app --reload --port 8000   # dev mode with auto-reload
+#
+# Then open:  http://localhost:8000
+# API docs:   http://localhost:8000/docs
+
 """RefCut AI — FastAPI server."""
 from dotenv import load_dotenv
 load_dotenv()  # must run before any Anthropic client is created
@@ -157,10 +165,16 @@ def download_result(job_id: str):
     output_path = job.get("output_path")
     if not output_path or not Path(output_path).exists():
         raise HTTPException(status_code=404, detail="Output file not found")
+    fname = f"refcut_{job_id[:8]}.mp4"
     return FileResponse(
         output_path,
         media_type="video/mp4",
-        filename=f"refcut_{job_id[:8]}.mp4",
+        headers={
+            # inline allows phones to play in-browser; attachment forces download
+            "Content-Disposition": f'inline; filename="{fname}"',
+            # Required for video seeking on iOS Safari
+            "Accept-Ranges": "bytes",
+        },
     )
 
 
@@ -171,3 +185,8 @@ def list_jobs():
         {"job_id": jid, "status": j["status"]}
         for jid, j in jobs.items()
     ]
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=False)

@@ -14,6 +14,14 @@ class ColorGrade(BaseModel):
     r_gain: float = 1.0
     g_gain: float = 1.0
     b_gain: float = 1.0
+    # Shadow lift per channel (0.0 = no lift; raises black point)
+    shadow_lift_r: float = 0.0
+    shadow_lift_g: float = 0.0
+    shadow_lift_b: float = 0.0
+    # Highlight gain per channel (1.0 = no change; scales white point)
+    highlight_gain_r: float = 1.0
+    highlight_gain_g: float = 1.0
+    highlight_gain_b: float = 1.0
 
 
 class MotionInstruction(BaseModel):
